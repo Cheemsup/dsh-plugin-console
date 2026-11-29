@@ -18,7 +18,8 @@ Suggestions, questions, and criticism are welcome.
   understand plugin behaviour and relationships inside DSH.
 - **Capability surface** — five kinds of facts in one place: tools, context injections (prompt
   sections and runtime contexts), the skills catalog, slash commands, and network capabilities and
-  connections, with each capability's details and source.
+  connections, with each capability's details and source. The header search filters the current
+  segment by words (space-separated words must all match; `-word` excludes).
 - **Plugin disable preview** — pick any plugin and preview which tools, prompt sections, and
   runtime injections would be lost, how the declared config differs from the effective value, and
   the dependency graph of upstream/downstream plugins.
