@@ -20,9 +20,10 @@ Suggestions, questions, and criticism are welcome.
   sections and runtime contexts), the skills catalog, slash commands, and network capabilities and
   connections, with each capability's details and source. The header search filters the current
   segment by words (space-separated words must all match; `-word` excludes).
-- **Plugin disable preview** — pick any plugin and preview which tools, prompt sections, and
-  runtime injections would be lost, how the declared config differs from the effective value, and
-  the dependency graph of upstream/downstream plugins.
+- **Plugin disable preview** — pick any plugin and preview which tools, prompt sections, runtime
+  injections, skills, slash commands, and network capabilities (model/web providers, MCP servers,
+  inbound routes, and direct call sites) would be lost, how the declared config differs from the
+  effective value, and the dependency graph of upstream/downstream plugins.
 - **Sessions** — trace what each session's source chain (global plugins → preset-required plugins
   → this session) brings, and read the first request's system prompt, tool schemas, injected
   messages, and more.
@@ -80,7 +81,8 @@ start a session.*
 ![Plugin disable preview](https://raw.githubusercontent.com/Cheemsup/dsh-plugin-console/main/docs/images/04-disable-preview.png)
 
 *The plugin disable preview page: simulates what changes after disabling a plugin, such as which
-prompts and tools are lost and how the impact propagates along dependency chains.*
+prompts, tools, skills, commands, and network capabilities are lost and how the impact propagates
+along dependency chains.*
 
 ### Capability surface
 
@@ -97,7 +99,7 @@ trace where each capability comes from.*
 - **Sessions** — The first request's system prompt, tool schemas, and messages come from the session log; the plugin source chain is inferred from the global → preset → session composition declarations and the session record. Live sessions expose the runtime scope; cold sessions show only records and the preset's requirements, not what this process actually mounted.
 - **Context preview** — A prediction recomputed from the same config and files under the selected workspace, mode, and permission preset; attachments/images, later turns, dynamic injections such as goal / plan / schedule, and subagent first requests are out of scope.
 - **Prompt customization** — The baseline is the context preview; templates, revisions, and session bindings live in this plugin's storage area, and applying registers the customization rules into the target agent scope. It changes model context only, not actual permissions, except for disabled tools. Edits to an existing template save themselves once typing stops; the first save of a new template is still explicit.
-- **Plugin disable preview** — Derived from the Loader tree, inject declarations, and patch layers: child rows cascade and dependency chains iterate to completion.
+- **Plugin disable preview** — Derived from the Loader tree, inject declarations, and patch layers: child rows cascade and dependency chains iterate to completion. Capabilities are read from runtime catalogs and registries (skills and commands under the most recently active workspace and the host's default mode, or the mode that mounts a mode-only row; network from provider/MCP registries and route labels), while source scanning only fills in names and ownership; direct call sites are static evidence.
 - **Capability surface** — Tools and context injections read the snapshot plus source scanning; skills, commands, and network are fetched from the host on demand (skills via `ctx.skills`, commands from a live session first with a read-only preset-scope fallback for cold sessions, network from provider/MCP/route registries and source call sites). Source call sites are static evidence and do not prove a request happened.
 
 ## Known limits
@@ -107,7 +109,7 @@ trace where each capability comes from.*
 - **Sessions** — Cold sessions have no fiber: they show recorded facts and the preset's plugins, not what this process actually mounted.
 - **Context preview** — A prediction, not a record. Attachments/images, later turns, dynamic injections such as goal / plan / schedule, and subagent first requests are out of scope. Owner tags read "possible plugin source" and do not distinguish name collisions.
 - **Prompt customization** — Affects model context only, never actual permissions (except disabled tools). Clearing template data removes persisted records only; running sessions keep what they registered until they end or DSH restarts.
-- **Plugin disable preview** — Derived; it does not disable anything or simulate an unload, and "lost" only means no other owner. The result describes the state after a reload/restart, so already-active plugins may keep their registrations until then. Config layers show declarations and effective values only; patch merge semantics are not public, so causes are labelled inferred, and an unreadable bundle patch is marked.
+- **Plugin disable preview** — Derived; it does not disable anything or simulate an unload, and "lost" only means no other owner. The result describes the state after a reload/restart, so already-active plugins may keep their registrations until then. Config layers show declarations and effective values only; patch merge semantics are not public, so causes are labelled inferred, and an unreadable bundle patch is marked. Skill/command catalogs depend on the workspace and mode; the page shows the default conditions, so project skills from other workspaces may be missing. When a catalog or registry cannot be read, source-scanned names are listed as "unverified" and are not counted as lost.
 - **Capability surface** — No network request traffic is recorded: source call sites do not prove a request happened, and fetch is not intercepted. The slash directory covers host commands plus user-invocable skills; client-side contributions and client skill sources exist only in the browser. When the session is inactive (or none is specified), the command-directory fallback does not read commands registered in the session scope; if no scope can be read at all, it falls back to source scanning.
 
 ## Development
