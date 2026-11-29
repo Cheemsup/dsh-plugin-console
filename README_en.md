@@ -69,6 +69,8 @@ session is started now"; different workspaces and modes produce different previe
 
 ### Prompt customization
 
+![Editor](https://raw.githubusercontent.com/Cheemsup/dsh-plugin-console/main/docs/images/07-editor.png)
+
 *The editor: after choosing a workspace and mode, customize the prompt on top of the preview and
 start a session.*
 
@@ -93,7 +95,7 @@ trace where each capability comes from.*
 - **Plugins** — Rows and details come from runtime Loader entries (fiber phase, service requires/provides, effects), the snapshot's bundle/patch layers and config, and package source scanning. The registry does not record owners, so tools, injections, skill/command names, and network behaviour are attributed by scanning and marked "unowned" when nothing matches; skill and command readings prefer the capability surface's owner summary and fall back to the source scan.
 - **Sessions** — The first request's system prompt, tool schemas, and messages come from the session log; the plugin source chain is inferred from the global → preset → session composition declarations and the session record. Live sessions expose the runtime scope; cold sessions show only records and the preset's requirements, not what this process actually mounted.
 - **Context preview** — A prediction recomputed from the same config and files under the selected workspace, mode, and permission preset; attachments/images, later turns, dynamic injections such as goal / plan / schedule, and subagent first requests are out of scope.
-- **Prompt customization** — The baseline is the context preview; templates, revisions, and session bindings live in this plugin's storage area, and applying registers the customization rules into the target agent scope. It changes model context only, not actual permissions, except for disabled tools.
+- **Prompt customization** — The baseline is the context preview; templates, revisions, and session bindings live in this plugin's storage area, and applying registers the customization rules into the target agent scope. It changes model context only, not actual permissions, except for disabled tools. Edits to an existing template save themselves once typing stops; the first save of a new template is still explicit.
 - **Plugin disable preview** — Derived from the Loader tree, inject declarations, and patch layers: child rows cascade and dependency chains iterate to completion.
 - **Capability surface** — Tools and context injections read the snapshot plus source scanning; skills, commands, and network are fetched from the host on demand (skills via `ctx.skills`, commands from a live session first with a read-only preset-scope fallback for cold sessions, network from provider/MCP/route registries and source call sites). Source call sites are static evidence and do not prove a request happened.
 
