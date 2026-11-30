@@ -18,12 +18,11 @@ Suggestions, questions, and criticism are welcome.
   understand plugin behaviour and relationships inside DSH.
 - **Capability surface** — five kinds of facts in one place: tools, context injections (prompt
   sections and runtime contexts), the skills catalog, slash commands, and network capabilities and
-  connections, with each capability's details and source. The header search filters the current
-  segment by words (space-separated words must all match; `-word` excludes).
+  connections, with each capability's details and source.
 - **Plugin disable preview** — pick any plugin and preview which tools, prompt sections, runtime
-  injections, skills, slash commands, and network capabilities (model/web providers, MCP servers,
-  inbound routes, and direct call sites) would be lost, how the declared config differs from the
-  effective value, and the dependency graph of upstream/downstream plugins.
+  injections, skills, slash commands, and network capabilities would be lost. It also
+  shows how the declared config differs from the effective value and the dependency graph of
+  upstream/downstream plugins.
 - **Sessions** — trace what each session's source chain (global plugins → preset-required plugins
   → this session) brings, and read the first request's system prompt, tool schemas, injected
   messages, and more.
@@ -95,12 +94,12 @@ trace where each capability comes from.*
 
 ## Data confidence
 
-- **Plugins** — Rows and details come from runtime Loader entries (fiber phase, service requires/provides, effects), the snapshot's bundle/patch layers and config, and package source scanning. The registry does not record owners, so tools, injections, skill/command names, and network behaviour are attributed by scanning and marked "unowned" when nothing matches; skill and command readings prefer the capability surface's owner summary and fall back to the source scan.
+- **Plugins** — Rows and details come from runtime Loader entries (fiber phase, service requires/provides, effects), the snapshot's bundle/patch layers and config, and package source scanning. The registry does not record owners, so tools, injections, skill/command names, and network behaviour are attributed by scanning and marked "unowned" when nothing matches; a source registration with no runtime entry is marked "not registered at runtime" instead — the two are opposite gaps and must not be conflated. Skill and command readings prefer the capability surface's owner summary and fall back to the source scan.
 - **Sessions** — The first request's system prompt, tool schemas, and messages come from the session log; the plugin source chain is inferred from the global → preset → session composition declarations and the session record. Live sessions expose the runtime scope; cold sessions show only records and the preset's requirements, not what this process actually mounted.
 - **Context preview** — A prediction recomputed from the same config and files under the selected workspace, mode, and permission preset; attachments/images, later turns, dynamic injections such as goal / plan / schedule, and subagent first requests are out of scope.
 - **Prompt customization** — The baseline is the context preview; templates, revisions, and session bindings live in this plugin's storage area, and applying registers the customization rules into the target agent scope. It changes model context only, not actual permissions, except for disabled tools. Edits to an existing template save themselves once typing stops; the first save of a new template is still explicit.
 - **Plugin disable preview** — Derived from the Loader tree, inject declarations, and patch layers: child rows cascade and dependency chains iterate to completion. Capabilities are read from runtime catalogs and registries (skills and commands under the most recently active workspace and the host's default mode, or the mode that mounts a mode-only row; network from provider/MCP registries and route labels), while source scanning only fills in names and ownership; direct call sites are static evidence.
-- **Capability surface** — Tools and context injections read the snapshot plus source scanning; skills, commands, and network are fetched from the host on demand (skills via `ctx.skills`, commands from a live session first with a read-only preset-scope fallback for cold sessions, network from provider/MCP/route registries and source call sites). Source call sites are static evidence and do not prove a request happened.
+- **Capability surface** — Tools and context injections read the snapshot plus source scanning; runtime entries the scan cannot attribute and source entries the runtime registry lacks are shown in separate top-level sections, with statically extracted tool schemas or source text/registration sites for injections. Skills, commands, and network are fetched from the host on demand (skills via `ctx.skills`, commands from a live session first with a read-only preset-scope fallback for cold sessions, network from provider/MCP/route registries and source call sites). Source call sites are static evidence and do not prove a request happened.
 
 ## Known limits
 
