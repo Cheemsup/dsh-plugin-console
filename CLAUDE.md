@@ -12,7 +12,7 @@
 会话级调节。插件能力面汇总一个部署与每个插件提供的五类事实：工具、上下文注入、
 技能目录、斜杠命令、网络能力与连接。代码分两半，加载方式完全不同：
 
-- **host 半**（`lib/index.js`，Node ESM）：被 DSH 直接 `import`，在 Cordis 里注册 18 条
+- **host 半**（`lib/index.js`，Node ESM）：被 DSH 直接 `import`，在 Cordis 里注册 19 条
   鉴权 Fetch 路由（`/api/plugin-console/*`）。
 - **client 半**（`lib/client.js`，浏览器 lazy-CJS）：由宿主模块系统
   `@deepseek-ai/dsh-client-modules` 加载，注册侧边栏 slot 与主面板。
@@ -25,7 +25,7 @@
 ## 常用命令
 
 ```powershell
-npm run verify                 # 全部 28 项自检（提交前应全绿）
+npm run verify                 # 全部 29 项自检（提交前应全绿）
 npm run verify:views           # 单跑一项；等价于 node scripts/verify-views.mjs
 node scripts/verify-views.mjs  # 任一脚本都可直接跑
 ```
@@ -33,7 +33,7 @@ node scripts/verify-views.mjs  # 任一脚本都可直接跑
 没有构建、lint、依赖安装步骤：仓库零依赖，自检脚本是普通 Node ESM，不依赖测试框架。
 唯一的 peer dependency 是宿主提供的 `@deepseek-ai/cordis`（`~4.1.0`）。
 
-> `scripts/`（28 项自检与夹具）只在本地保留，已由 `.gitignore` 排除，不随仓库发布。
+> `scripts/`（29 项自检与夹具）只在本地保留，已由 `.gitignore` 排除，不随仓库发布。
 
 安装/卸载到某个 profile（真机调试）：
 
@@ -58,8 +58,16 @@ lib/index.js → host/routes/* → host/templates/* + host/*
 挂载全部路由。任何 collector 失败都降级，不能让快照整体失败。
 
 - `host/snapshot.js` 是采集编排：把 entries、bundle 层、patch 扫描、模式、会话、工具、提示词、
-  归属拼成一份 JSON。快照是**按需投影**（进入面板取一次，之后手动或 30 秒静默刷新），
-  不订阅 Loader 变化。
+  归属拼成一份 JSON。快照是**按需投影**（进入面板取一次，之后手动或 30 秒静默刷新）：
+  宿主侧按「指纹 + 20 秒新鲜期」缓存聚合结果（`host/cache.js`），Loader 事件只让指纹
+  失效、不主动重新采集；命中时保留原始 `generatedAt` 并带 `cached: true`。
+- 聚合缓存（`host/cache.js`）：键 = 上下文身份 + 版本计数 + Loader 行签名 + 活会话数；
+  `readSnapshot` / `readDisablePreview` / 能力面三段（skills / commands / network）共用
+  这套缓存。同键并发单飞、失败不入缓存；禁用预演不再自己重建快照，与页面级快照同一份
+  基础层（时点一致）。`?fresh=1` 绕过缓存；`POST /api/plugin-console/cache` 清包扫描
+  缓存与聚合缓存并把版本计数 +1（页头「刷新」用它）。快照的 `bindings` / `templates`
+  是每请求现读的 extras，不冻结进缓存。指纹不逐文件 stat（那等于把代价又付一遍）：
+  包内文件内容的改动、新增文件由 20 秒新鲜期兜底，要立即生效走 `?fresh=1` 或清缓存路由。
 - 数据可信度分四级，界面与文档都要求区分：运行时事实（Loader / 注册表 / session log）、
   声明值（preset 组合清单）、文件事实（`host/patch-config.js` 读到的 patch config）、源码扫描
   （`host/source-scan.js`）；推导与推断必须单独标注。注册表不记 owner，所以工具
@@ -71,7 +79,46 @@ lib/index.js → host/routes/* → host/templates/* + host/*
   是否提供「预演」动作——预演只装配 global + preset scope，子代理 / 会话 /
   条件作用域（例如 `dsh-subagent` 的 `subagent:delegation`）没有首请求落点，只展开本地
   注册点。按需源码片段走 `POST /api/plugin-console/registration-site`：只接受模块名，
-  宿主解析包目录，只读包内 `lib/**/*.{js,mjs,cjs}`，有大小 / 行数上限，失败返回 `found:false`。
+  宿主解析包目录，只读包内源码文件（扩展名白名单 `SOURCE_EXTENSIONS` 与扫描器同一份），
+  有大小 / 行数上限，失败返回 `found:false`。
+- 扫描读哪些文件由 `host/package-entry.js` + `host/source-files.js` 决定，不写死 `lib/`：
+  入口取自包清单的 `exports["."]` / `main`（`exports["./client*"]` 是客户端半，不读），
+  再按三条规则播种——`<包>/lib` 存在就整目录读、清单入口沿相对导入继续跟、入口目录源码
+  总量 ≤ 2MB 时整目录读。vendored 目录（`node_modules` / `vendor` / `third_party`）不读。
+  `lib/` 里超过 256KB 的浏览器懒加载 chunk（文件名 `client.<name>.js`，如 `client.pdf.js`）
+  按名字跳过，数量记进 `scope.skippedClient`：它们是前端产物，读进来只会误报网络调用点、
+  拖慢词法层。体积门槛是为了不误伤宿主也会用的客户端库（`client.node.js`）；`client.js`
+  本身不按名字排除（是不是客户端半由清单决定）。
+  四类上限（600 文件 / 16MB 字符 / 单文件 8MB / 2.5s 预算）各自记进 `scope.truncated`；
+  条目上的 `scanCoverage` 就是这份 `scope`，界面靠它区分「这里确实没有」与「没读完」。
+  扫描结果按包缓存（键 = 包目录 + 入口戳 + 每文件 mtime/size），容量按部署包数 × 1.5
+  自适应（`noteScanDemand` / `noteEntryDemand`，采集方在遍历 Loader 行之前调用），命中移到
+  队尾（真 LRU）：容量小于包数时，一轮采集会把自己开头扫过的包挤掉，下一轮全部冷扫。
+  词法层另有一道扫描窗口（声明表达式 16KB、对象字面量 8KB+1）：手写词法层不认正则字面量，
+  压缩产物里的 `/'/` 会让引号状态错位、把一条声明扫成几 MB，窗口把这种病态输入压成
+  「解析不了」，不让整台宿主卡住。
+- 注册形状与名字解析在 `host/source-scan-patterns.js`（词法层在 `host/source-scan-lex.js`），
+  认四类写法：对象实参（`tools.register({ name })`）、常量名、对象别名、工厂
+  （`tools.register(make(preferred))`，其中 `preferred = config.x || '默认名'` 取默认值）。
+  每条名字带证据等级：`literal`（调用处直接写字符串）/ `constant`（同包常量或工厂实参，
+  `conditional: true` 表示来自 `||` / `??` 的默认分支）。解析不出来的一律进
+  `registrations.dynamic`（「名字在运行时生成」），**不猜也不编名字**——只有能解析出的名字进
+  归属与禁用预演。跨包常量（`import { X } from '…'`）以前会给一个 `⟨X⟩` 占位名，那会同时制造
+  一条假记录、又掩盖真实归属缺口，现在统一降级成 `dynamic`；对象实参里读不出的
+  `name` / `path`、数组里一个字符串都没有的 provider 也各记一条——「看见了但说不出」与
+  「这里没有」必须能分开。
+  另外六类不在能力面里的注册作为**源码静态证据**收在 `registrations.evidence`：
+  服务 / 事件 / 客户端槽位 / 语言包 / 请求级注入 / 全局网络改写；它们不进预演装配、
+  不参与「失去」判定，只在插件详情与网络段展示。
+- 路由的形状比其它能力多两道判断，都是踩过的坑：
+  1. 匹配前先把注释换成等长空白（`maskComments`，匹配用副本、取内容仍用原文）：注释里的
+     散文（`// re-route (#696)`）会被纯文本正则读成一次 `route(...)` 调用，压缩包里能凭空
+     多出几十条「运行时生成」；
+  2. 调用名必须是 web 服务的 `register` / `registerUpgrade`，或**本包内确实调过路由注册**的
+     helper——`findRoute` / `handleAdminRoute` 这类查询函数名里也有 `route`，不能算；
+     对象实参要求附近出现路由意味的词，避免 `tools.register({ name })` 被当成路由。
+  helper 的位置参数按调用处实参解析（`registerRoute(STATE_PATH, handler)` → helper 体里
+  `{ path }` 简写 → 实参常量）；形参落点已由调用处解析的，不在 helper 体内重复记 `dynamic`。
 - 插件禁用预演（`host/disable-preview.js` + `host/disable-capabilities.js` + `host/config-layers.js` +
   `host/patch-config.js`）：影响面是派生计算——子行按 `entryId` 前缀级联（preset 等 EntryGroup owner
   也有子行）；依赖链按「可用提供者全部不可用」迭代到不动点（已禁用提供者重载后不注册，不计入可用），
@@ -115,11 +162,14 @@ lib/index.js → host/routes/* → host/templates/* + host/*
   网络只读 `llm/web.listProviders()`、
   `mcpManager.list()`、effect label 与源码里的 path 字面量；另用 `host/network-scan.js`
   的规则表补直接请求（导入绑定 + 调用形状：fetch / axios / node:http / WebSocket / 配置键），
-  该结果是静态证据，单独标注「不证明请求发生过」。不拦截 fetch、不返回 endpoint /
+  该结果是静态证据，单独标注「不证明请求发生过」。`globalThis.fetch` / `WebSocket` 改写与
+  代理子进程按 Loader 行归到「全局改写（静态证据）」组；`mcpManager` 里没有、但 Loader 行
+  声明了 `serverName` 的桥接单列「未运行」。不拦截 fetch、不返回 endpoint /
   headers / env / args。归属索引（`host/surface-owners.js`）除了 Loader 行，还会把只出现在
   模式声明里的模块补成 `rowId = 模块名` 的合成行，与插件页的合成条目同一个 id、同一份
   贡献判定（`source-scan.js` 的 `hasContributions`）；否则同一个插件会在能力面显示
-  「未归属」、在插件页却有条目。
+  「未归属」、在插件页却有条目。索引的复用条件是「同一次缓存版本 + 30 秒内」：Loader
+  变化或清缓存路由会让它立即作废，避免聚合结果新、归属还停在上一版；构建失败不进缓存。
 - 不反射私有符号（`ctx.intercept()` / `ctx.isolate()` 不展示）。
 
 ### client 半
@@ -133,6 +183,17 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   `client.store.js`（快照 + 模板 CRUD/应用/开关）、`client.editor-store.js`（草稿、基线与
   工作区/权限条件）、`client.preview-store.js`（预演条件）、`client.surface-store.js`
   （能力面条件与按段懒取）等 store hook 里；活动 / 控制 / 会话影响 / 禁用预演也各有一份。
+  客户端结果按条件缓存在内存里（stale-while-revalidate，只存展示态，不写浏览器存储）：
+  能力面每段按条件 key 留 30 秒新鲜期，切段 / 切回标签先渲染上一次结果、过期才在后台重取，
+  重取期间正文不清空；禁用预演同样按目标 id 留 30 秒新鲜期，来回切两个插件不各算一遍，
+  换目标时先挂该目标自己的缓存（绝不沿用上一个插件的数字）；关系图的布局缓存保留最近
+  6 份（同一目标 + 口径 + 几何），切回来不重排；快照在模块作用域留一份，面板卸载后重新
+  挂载先画上一份（5 秒内不重取）。
+  每条缓存结果带 `updatedAt`，界面用 `freshnessText` 写出「多久以前取的 / 刷新中 / 刷新失败」。
+  显式动作绕过新鲜期：页头「刷新」先 `POST /api/plugin-console/cache` 清宿主缓存，再清客户端
+  结果——能力面当前段重取、禁用预演缓存作废、预演结果与已读的会话摘要一并作废、已展开过的
+  技能正文重读；段内「重新读取」与禁用预演「重新加载」传 `force: true`（同时带 `?fresh=1`
+  穿过宿主缓存）；刷新失败保留旧结果并说明原因，失败本身不进缓存。
   定制页的工作区/权限条件 **与预演页互相独立**，不共用状态；预演页的「首请求」与定制页的
   「定制结果」是两份请求。
   定制编辑器的草稿在停止变化 3 秒后自动写一份新 revision（只针对已落库的模板；新模板的
@@ -146,6 +207,8 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   装进 `vc` 传给视图，视图可脱离页面单独渲染——`verify-views.mjs` 依赖这点。插件详情本体在
   `client.plugin-detail.js`（从 `client.plugins.js` 拆出，避免撞 1000 行上限）。运行时归属不在
   详情里重复读取，由「能力贡献」各子块头的「在插件能力面查看」按 owner 收窄。
+  插件页与会话页同一时间只展开一行（`selected` / `openSession`）；切回这一页时把带
+  `data-selected` 的行滚回视野——依赖只挂 `view`，页内点开一行不跟着滚动。
 - 共享实例（`draft`、`cleanup`、`editor` 等）在 `client.js` 里组装一次再注入，避免不同
   chunk 各自造一份状态。
 - 视图只有五个标签 + 定制编辑器：插件 / 会话 / 上下文预演 / 插件禁用预演 / 插件能力面。
@@ -171,15 +234,16 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   在插件能力面查看），只列与目标（含链路）有关的条目，空段不出标题，五段全空只留一句说明。
   上下文注入段内按「提示词段 / 运行时上下文段 / 消息注入（推断）」分组；网络段按能力面的
   「受控出口 → 直连出口 → 入站入口」组织，直连出口标「源码静态证据」且不截断。
-  名字点按名字跳到能力面对应段（提示词与上下文点名字仍去上下文预演页读正文），
-  段头按被禁用的插件收窄；页头搜索由同一份行集合过滤五段，并决定「没有匹配」空态。
+  名字点按名字跳到能力面对应段（提示词段与上下文段点名字落到「插件能力面 · 上下文注入」段，
+  不再回到上下文预演页），段头按被禁用的插件收窄；页头搜索由同一份行集合过滤五段，并决定
+  「没有匹配」空态。
 - 页头搜索是**筛选**（只筛列表，不隐藏正文），口径只在 `client.search.js` 定义：空白分隔的
   多个词都要命中（可落在不同字段）、`"引号"` 保留空格、`-词` 排除、按字面忽略大小写。能力面
   五段都把行内可见文字与插件展示名交给 `matchesQuery`，网络段也参与（端点、调用名、路径、
   路由标签、证据词），三段一起收窄并给「显示 X / 总数」；禁用预演的能力面三块也参与。命中处
   用单色 `markQuery` 标出，只命中提示词正文时该行自动展开（否则筛到一行却看不到命中）。
   页内「文本检索」是另一层：彩色编号徽标、不隐藏任何内容。
-- 插件行右簇在「工具 / 注入 / 技能 / 命令 / 网络行为」读数里回答「源码里写了多少」：
+- 插件行右簇在「工具 / 上下文注入 / 技能 / 命令 / 网络行为」读数里回答「源码里写了多少」：
   技能与命令优先用能力面 owner 摘要（按当前工作区 / 模式 / 会话，进入插件页时取一次；
   provider 发现的技能没有源码注册名），摘要不可用或该 owner 为 0 时退回源码扫描的
   `runtimeSkills` / `commands`；网络行为 = `networkSites` 数量，悬停只写
@@ -194,6 +258,10 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   「在插件能力面查看」跳转（落到对应段并只显示本插件）；上下文注入里的名字点击落到
   上下文注入段并按名字收窄，「预演」仍是次级动作。工具与技能 / 命令用 chip，提示词用
   `details`，网络同时列注册名与源码调用点（`host/network-scan.js` 的静态证据）。
+  另有三个只陈述源码事实的子块：**其他注册**（服务 / 事件 / 槽位 / 语言包 / 请求级注入 /
+  全局改写，没有能力面段落所以不给跳转）、**名字在运行时生成**（`registrations.dynamic`，
+  能定位调用点但拿不到名字）、以及「基本信息」里的**源码扫描**一栏（入口、读取文件数、
+  哪类上限触发了）。行上还有「扫描不完整」标签——截断或动态注册时亮，悬停说明原因。
   四个子块各自的「在插件能力面查看」落到对应段并按 owner 收窄——那里同时展示源码扫描
   与运行时归属；详情只讲快照 / 源码扫描的事实，运行时归属不在详情里重复读取或另设入口。
   能力面的 owner chip 反向跳插件页；
@@ -205,9 +273,8 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   只有「本作用域注册且当前装配里
   有落点」的容器在摘要里提供「预演」动作。名字级索引恰好只有本行、站点全在本作用域且名字
   不是模板时标 `唯一来源`。预演页的来源标签统一为「可能的插件来源，点击跳转查看」，
-  不在标签上区分同名碰撞。`gotoSection(name, kind, origin)` 把种类与来源传给预演，预演据此
-  选标签页并在顶部说明跳转来源；`focusKind` / `focusOrigin` 与 `focusSection` 同生命周期，
-  切视图时一起清空。
+  不在标签上区分同名碰撞。`gotoSection(name, kind, origin)` 用种类选标签页、用来源在顶部
+  说明跳转来源；`focusOrigin` 与 `focusSection` 同生命周期，切视图时一起清空。
 - 禁用预演的图分两种断言：**影响图**只读 host 闭包（目标 + 随父行失效的子行 + 受阻条目），
   不画上游、不画 config 引用；**完整图**沿 `provides`/`requires` 展开全量上下游，并把生成树
   丢掉的服务边作为 cross edge 补回来，同时附加子行与 config 引用（推断，点线）。节点身份统一为
