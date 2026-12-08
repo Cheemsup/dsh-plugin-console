@@ -12,7 +12,7 @@
 会话级调节。插件能力面汇总一个部署与每个插件提供的五类事实：工具、上下文注入、
 技能目录、斜杠命令、网络能力与连接。代码分两半，加载方式完全不同：
 
-- **host 半**（`lib/index.js`，Node ESM）：被 DSH 直接 `import`，在 Cordis 里注册 19 条
+- **host 半**（`lib/index.js`，Node ESM）：被 DSH 直接 `import`，在 Cordis 里注册 20 条
   鉴权 Fetch 路由（`/api/plugin-console/*`）。
 - **client 半**（`lib/client.js`，浏览器 lazy-CJS）：由宿主模块系统
   `@deepseek-ai/dsh-client-modules` 加载，注册侧边栏 slot 与主面板。
@@ -25,7 +25,7 @@
 ## 常用命令
 
 ```powershell
-npm run verify                 # 全部 29 项自检（提交前应全绿）
+npm run verify                 # 全部 30 项自检（提交前应全绿）
 npm run verify:views           # 单跑一项；等价于 node scripts/verify-views.mjs
 node scripts/verify-views.mjs  # 任一脚本都可直接跑
 ```
@@ -33,7 +33,7 @@ node scripts/verify-views.mjs  # 任一脚本都可直接跑
 没有构建、lint、依赖安装步骤：仓库零依赖，自检脚本是普通 Node ESM，不依赖测试框架。
 唯一的 peer dependency 是宿主提供的 `@deepseek-ai/cordis`（`~4.1.0`）。
 
-> `scripts/`（29 项自检与夹具）只在本地保留，已由 `.gitignore` 排除，不随仓库发布。
+> `scripts/`（30 项自检与夹具）只在本地保留，已由 `.gitignore` 排除，不随仓库发布。
 
 安装/卸载到某个 profile（真机调试）：
 
@@ -85,6 +85,14 @@ lib/index.js → host/routes/* → host/templates/* + host/*
   注册点。按需源码片段走 `POST /api/plugin-console/registration-site`：只接受模块名，
   宿主解析包目录，只读包内源码文件（扩展名白名单 `SOURCE_EXTENSIONS` 与扫描器同一份），
   有大小 / 行数上限，失败返回 `found:false`。
+- 源码行窗口走 `POST /api/plugin-console/source-site`（`host/source-site.js` +
+  `host/routes/source-site.js`）：接受 `{ moduleName, file, line }`，按「中心行前 2 行、
+  后 5 行」返回带行号的窗口，网络段的调用点据此展开附近代码。包目录解析复用
+  注册点片段的 `resolvePackageDir`，路径边界、扩展名白名单与文件大小上限同一份；
+  `file` 是客户端输入，必须做包目录包含检查，不能当任意路径读。客户端实现
+  `client.source-site.js` 只在行展开时发请求，结果按「模块 + 文件 + 行」在内存里留 30 秒
+  （页头「刷新」一并清空）；行本体（`networkSiteLine`）也在这里，避免能力面网络段越过
+  单文件行数上限。
 - 扫描读哪些文件由 `host/package-entry.js` + `host/source-files.js` 决定，不写死 `lib/`：
   入口取自包清单的 `exports["."]` / `main`（`exports["./client*"]` 是客户端半，不读），
   再按三条规则播种——`<包>/lib` 存在就整目录读、清单入口沿相对导入继续跟、入口目录源码
