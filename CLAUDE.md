@@ -18,14 +18,16 @@
   `@deepseek-ai/dsh-client-modules` 加载，注册侧边栏 slot 与主面板。
 
 绝大多数数据是**只读运行时事实**（`ctx.loader.entries()`、`pluginManager.listBundles()`、
-`agentPresets`、`tools.view()`、`systemPrompt.assemble()`、session log）。唯一的写路径是模板/
-掩码/控制审计，落在 storage domain `plugin_console_templates`；本插件不改 profile 的
+`agentPresets`、`tools.view()`、`systemPrompt.assemble()`、session log）。写路径有两条：
+模板 / 掩码 / 控制审计落在 `plugin_console_templates`；AI 分析的运行登记与结论落在
+`plugin_console_insights`（两个域必须分开，`cleanup` 会删模板域）。AI 结论属于**第五级证据**
+（模型推断），与运行时事实 / 声明值 / 文件事实 / 源码扫描分开标注。本插件不改 profile 的
 `cordis.patch.yml`，也不直接启停插件（委托 `pluginManager`）。
 
 ## 常用命令
 
 ```powershell
-npm run verify                 # 全部 30 项自检（提交前应全绿）
+npm run verify                 # 全部 31 项自检（提交前应全绿）
 npm run verify:views           # 单跑一项；等价于 node scripts/verify-views.mjs
 node scripts/verify-views.mjs  # 任一脚本都可直接跑
 ```
@@ -33,7 +35,7 @@ node scripts/verify-views.mjs  # 任一脚本都可直接跑
 没有构建、lint、依赖安装步骤：仓库零依赖，自检脚本是普通 Node ESM，不依赖测试框架。
 唯一的 peer dependency 是宿主提供的 `@deepseek-ai/cordis`（`~4.1.0`）。
 
-> `scripts/`（30 项自检与夹具）只在本地保留，已由 `.gitignore` 排除，不随仓库发布。
+> `scripts/`（31 项自检与夹具）只在本地保留，已由 `.gitignore` 排除，不随仓库发布。
 
 安装/卸载到某个 profile（真机调试）：
 
@@ -193,6 +195,60 @@ lib/index.js → host/routes/* → host/templates/* + host/*
   贡献判定（`source-scan.js` 的 `hasContributions`）；否则同一个插件会在能力面显示
   「未归属」、在插件页却有条目。索引的复用条件是「同一次缓存版本 + 30 秒内」：Loader
   变化或清缓存路由会让它立即作废，避免聚合结果新、归属还停在上一版；构建失败不进缓存。
+- AI 分析（`host/insights/*`、`host/insight-prompt.js`、`host/insight-tools.js`、
+  `host/insight-session.js`、`host/routes/insights.js`）：能力面圈选条目 → `plan` 只解析清单
+  （短时 `selectionId`，10 分钟 TTL，内存）→ 客户端 `sessions.create` → `run` 把清单写进
+  `runs` 并在该 agent scope 注册会话级 section 与两个会话级工具（`plugin_console_save_findings`
+  只追加、`plugin_console_delete_findings` 清空历史，两件事不合并）→
+  客户端发首句 → Agent 用 DSH 自带 `read` / `glob` / `grep` 读包（沙箱只限制变更，不限制读）→
+  工具追加 `findings`（per-record，只追加；当前值取该条目的最新一条；每条结论带上写它的
+  模型 `provider / model`——`run` 建登记时从宿主默认模型取值，结论块据此写出「谁说的」）。`delete-target` 硬删该条目
+  的全部版本；模型侧的 `plugin_console_delete_findings` 走同一条路径。`delete-run` 硬删该 run 的 findings、把运行标成
+  `retracted` 并卸载该会话的 section 与写工具；`agent/created` 只重放未撤回的 run，
+  工具执行前也再查一次运行登记，防止撤回 / 清空后旧会话写回结论。句柄用独立 `Symbol.for`，
+  监听器不抛错。工具逐条校验、逐条落库；一次分析允许分多次提交（长结论不该挤在一个
+  JSON 里），run 上累计 `submissions`、结论上记 `submission` + `revision`，多批写回仍
+  属于同一个 run、可追溯到「哪次调用写的哪一版」；
+  跨会话修改 / 删除靠**已有结论目录**（`catalogOf`，建 run 时取本次涉及模块的当前结论，
+  排除已选条目，上限 `MAX_CATALOG`）：目录只存 `targetKey` 与锚点，正文现读。条目身份统一为
+  **规范锚点** `scope:module:层级内的键`（宿主 `items.js` 的 `anchorKeyOf`；客户端
+  `client.anchor.js` 是同一份镜像，两边用同一组样例锁住）：页面挂结论、清单解析、
+  模型工具里的 `target` 都用它。写回工具的 `findings[].target` 可以是本清单条目，也可以是
+  目录里的已有结论（目标必须仍有当前结论，否则 `unknown-target`）；删除工具的 `targets`
+  同理。不再有 `itemId` / `findingRef` 两套参数；
+  锚点写入沿用原结论的锚点（行号漂移也照写，状态由解析四档如实标出），不要求本轮清单里有它；
+  证据只做「包内 + 行存在」核对，包外路径丢弃、包内对不上的标 `verified:false`。
+  本插件自己的这两个工具是会话级注册，`collectSourceOnlyTools` 按 `SESSION_SCOPED_TOOLS`
+  跳过它们，不计入「运行时未注册」。
+  任务说明（`host/insight-prompt.js`）按清单里**真的出现了的类别**装配：「用户在问什么」是
+  类别级的普适阐述（网络 = 完整请求地址、方法、会带哪些数据；提示词 = 何时真进模型、被谁覆盖；
+  插件 = 实际提供与未生效的能力），不逐条重复；DSH 注入语义 primer 只在选了提示词 / 插件条目时给
+  （纯网络清单不带）。网络条目的答案落在 `network-endpoint` 的 `payload`（`endpoint` / `method` /
+  `data`，入库时归一化），行内覆盖用 `endpoint`，结论块单列「请求 / 携带数据」。
+  结论正文不设硬性字数上限（`summary` 与可选的 `resolved` 都原样保存），但默认要求短而可读：
+  面向没有读过源码的用户，只写用户最该知道的 1～3 点，工具字段除 `target` / `summary` 外都可省略，
+  不必逐项填满；源码里只有求值表达式时，完整求值 / 拼接结果仍通过 `resolved` 带回，不因简写丢掉。
+  正文按字段分工：`summary` 只写一句话总述（契约明确禁止在 summary 里用换行 / `#` / 列表分节），
+  分节交给 `conditions`——它是按 `kind` 归类的结论要点（`scope / preset / mode / config / runtime /
+  session / behavior / fact / unknown`），每条要点自带 `evidence`，同一维度优先合并、拆开时由界面收成一组；
+  结论级 `evidence` 只放没挂到任何要点上的行，渲染时与要点证据去重。
+  选中那几行拼不出完整内容时（完整端点、完整提示词正文）要先写出它实际会得到什么，不许拿
+  「由变量决定」顶替；完整内容走 `resolved`（与要点同级、直接展开、标明是推断），不挤进 summary。
+  网络条目的完整地址 **只写 `payload.endpoint`**，不在 `resolved` 里重复；渲染时只有 `resolved`
+  整段就是端点本人（忽略空白）才跳过，旧结论把请求体 / 说明连同地址一起写进来的，那部分照常展示。
+  只保留结构上限（条件 8 条、caveats 3 条、每条要点证据 8 条），以及「提交后聊天里只回一行摘要、
+  不逐条复述」——后者约束的是聊天回复，不是结论正文。工具 schema 的 description 只说「何时用、
+  用来干嘛」，字段细节留在任务说明里，两边不重复。渲染按字段分版式（`client.ai-finding.js`）：
+  summary 带「概述」标签、请求 / 携带数据各自成行、要点按维度分组（组标题复用 `.ptTierTitle`）、
+  完整内容作为普通段落（标签悬停说明它可能是源码原文 / 字面量替换 / 求值拼接结果）、结论级证据
+  单列「其它证据」、caveats 逐条；**不解析 Markdown**——模型按字段写，界面按字段排。
+  分析清单只有插件 / 网络调用点 / 端点组 / 提示词四层（`ITEM_KINDS` 没有 `tool`，工具行
+  不渲染勾选框）：工具的使用方式与 schema 在能力面已经完整可见，而「工具」又常没有可读的
+  源码锚点——MCP 工具由外部 server 定义、同模块多行共用 `moduleName`，未归属工具连注册包
+  都找不到。把工具塞进清单只会让确认层报「条目不存在」或在错误的包上写结论。
+- 分析结论的读取是**每请求现读**的 extras（`list` / `plan` / `run` 都走 `/api/plugin-console/insights`），
+  不拼进 20 秒聚合缓存；快照只提供当前扫描事实。解析四档 `attached / shifted / stale / orphan`
+  由宿主统一算，所有页面共用。
 - 不反射私有符号（`ctx.intercept()` / `ctx.isolate()` 不展示）。
 
 ### client 半
@@ -234,7 +290,7 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   `data-selected` 的行滚回视野——依赖只挂 `view`，页内点开一行不跟着滚动。
 - 共享实例（`draft`、`cleanup`、`editor` 等）在 `client.js` 里组装一次再注入，避免不同
   chunk 各自造一份状态。
-- 视图只有五个标签 + 定制编辑器：插件 / 会话 / 上下文预演 / 插件禁用预演 / 插件能力面。
+- 视图只有六个标签 + 定制编辑器：插件 / 会话 / 上下文预演 / 插件禁用预演 / 插件能力面 / AI 分析。
   插件能力面内部五段：工具 / 上下文注入 / 技能 / 斜杠命令 / 网络，默认工具段。
   工具段读快照的工具表，并读活动路由补调用读数；另把 `tools.sourceOnly`（源码扫描有注册
   调用、运行时注册表没有的工具）收在独立一段，带源码 `description` / `parameters`（静态
@@ -272,6 +328,38 @@ client 半**没有打包器**，只能用一个包内 chunk 机制：每个文�
   取不到端点的调用点归「运行时端点」，每行用 `targetHint` 写出它由变量 / 成员 / 调用 /
   选项对象中的哪一种决定；插件详情与禁用预演复用同一份原因，不另判一套。
   页面组织原则是「一页一个问题」，界面约束见 `docs/design-ui.md`，改 UI 前先读。
+- AI 分析的结论读取与行内展示在 `client.ai-note.js`（30 秒新鲜期、与能力面同口径），
+  正文的字段版式在 `client.ai-finding.js`（按 summary / payload / conditions / resolved /
+  evidence / caveats 各用各的排版，不解析 Markdown）；
+  「AI 分析」页在 `client.insight-page.js`，与其他视图并列：分析会话登记（状态、结论数、
+  打开会话、撤回这次分析）与页底的「开始进行 AI 分析」入口在这一页；区块头放「刷新」与
+  「清空全部数据」。所有分析会话收在一个一级折叠容器（`details.ptSectionFold`）里，
+  区块头提供「折叠全部 / 展开全部」，与工具页 / 上下文注入页同一套动作，只作用于会话容器、
+  不动条目自身的折叠；每个分析会话是一个可折叠容器（标题优先用会话名，取不到时用运行标题），
+  容器内按模块列出这次运行当前的结论；条目条幅带层级与名字，并提供「查看位置」（插件 /
+  网络 / 提示词落到对应页面并按 owner、名字或文件:行号收窄）与「删除此条分析」。同一
+  `targetKey` 被新修订覆盖后不再隐藏：旧修订落在写它的那次运行下，条幅标「旧版本」，
+  悬停写明「此结论版本号：N 已被覆盖」，只可展开读正文、不给跳转与删除。没有任何条目
+  （当前值与旧版本都为空）的会话不生成折叠容器，只留一行会话标题与「打开会话」。
+  挂不回当前扫描的条目在条幅上标失效三档，会话头另给「无法正确挂载 N 条」计数；快照里已经没有的
+  模块也以 `orphan` 输出，不能因为挂不上就从管理页消失。已选清单与发起前确认层由页面壳渲染成右下角固定入口
+  （`client.ai-note.js` 的 `selectionDock`，收起只报数量，展开可移除、查看清单并开始分析；
+  「退出分析」先清空清单再退出选择模式，不留「已选但已退出」的半截状态），
+  切到能力面后仍然在。条目上的结论块是**二级折叠**：先展开承载它的行，再点结论条幅
+  （标签 / 状态 / 置信度）展开正文；条幅本身就是开关，不用行尾小按钮。网络调用点的
+  结论只随行展开区挂载，收起行时不占地方；`attached` 状态不写在条幅上（逐条重复是噪音，
+  只有失效三档才标）；「删除此条分析」放在条幅上（按 targetKey，删除后不回退），
+  点击要拦下 summary 的默认开合；
+  整批撤回只有按 run 的一个入口，且必须先经过确认弹窗，避免在一行上看不出它会波及
+  其他行。条目仍在插件能力面勾选（那里才有源码事实与归属），选择模式从 AI 页进入；
+  能力面只保留一行「正在选择」提示，不再有选择开关、底部清单或确认层；清单与确认入口
+  固定在右下角。发起链复用 `client.apply.js` 的 create → retain → prompt → openSession。
+  能力面三段只在行尾与折叠体留结论挂载点；网络行的覆盖文本在
+  `client.surface-network-direct.js`（主文件已贴行数上限）；AI 结论只改行内文本，
+  不参与网络段分组（直连出口永远按静态 origin 分组）。会话页保留 `runs` 的「AI 分析」
+  标签与「只看 AI 分析」筛选，会话记录管理在 AI 分析页。首句是两行：
+  标题行 `AI 分析 · <插件> · <N> 项` + 一句固定请求，清单与规则都在会话级 section 里。
+  清单与规则都在会话级 section 里。
 - 插件禁用预演的「会失去的能力」由 `client.disable-capabilities.js` 渲染（`client.disable-preview.js`
   已接近单文件上限）：五段（工具 / 上下文注入 / 技能 / 斜杠命令 / 网络）收在**一个**一级块里，
   段序与插件能力面一致；每段头沿用插件页「能力贡献」的形状（标题 + 状态计数 +

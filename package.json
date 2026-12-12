@@ -1,6 +1,6 @@
 {
   "name": "@cheemsup/dsh-plugin-console",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "插件运行控制台：观测当前 profile 的插件组合、会话来源、工具归属与首请求，并支持会话级提示词/工具定制",
   "type": "module",
   "main": "lib/index.js",
@@ -20,6 +20,7 @@
     "lib/client.js",
     "lib/client.styles.js",
     "lib/client.shared.js",
+    "lib/client.anchor.js",
     "lib/client.workspace-picker.js",
     "lib/client.search.js",
     "lib/client.plugins.js",
@@ -64,6 +65,10 @@
     "lib/client.relation-graph.js",
     "lib/client.disable-preview.js",
     "lib/client.disable-capabilities.js",
+    "lib/client.ai-finding.js",
+    "lib/client.ai-note.js",
+    "lib/client.insight-page.js",
+    "lib/client.surface-network-direct.js",
     "lib/host/**/*.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -90,6 +95,7 @@
     "verify:source-scan": "node scripts/verify-source-scan.mjs",
     "verify:registration-site": "node scripts/verify-registration-site.mjs",
     "verify:source-site": "node scripts/verify-source-site.mjs",
+    "verify:insights": "node scripts/verify-insights.mjs",
     "verify:imports": "node scripts/verify-imports.mjs",
     "verify:theme": "node scripts/verify-theme.mjs",
     "verify:chunks": "node scripts/verify-chunks.mjs",
@@ -101,7 +107,7 @@
     "verify:views": "node scripts/verify-views.mjs",
     "verify:destructuring": "node scripts/verify-destructuring.mjs",
     "verify:structure": "node scripts/verify-structure.mjs",
-    "verify": "npm run verify:host && npm run verify:health && npm run verify:activity && npm run verify:changes && npm run verify:impact && npm run verify:patch-config && npm run verify:disable-preview && npm run verify:session-plan && npm run verify:control && npm run verify:snapshot && npm run verify:cache && npm run verify:templates && npm run verify:materialize && npm run verify:cleanup && npm run verify:session-influence && npm run verify:request-preview && npm run verify:source-scan && npm run verify:registration-site && npm run verify:source-site && npm run verify:imports && npm run verify:theme && npm run verify:chunks && npm run verify:bundle && npm run verify:icon && npm run verify:surface-skills && npm run verify:surface-commands && npm run verify:surface-network && npm run verify:views && npm run verify:destructuring && npm run verify:structure"
+    "verify": "npm run verify:host && npm run verify:health && npm run verify:activity && npm run verify:changes && npm run verify:impact && npm run verify:patch-config && npm run verify:disable-preview && npm run verify:session-plan && npm run verify:control && npm run verify:snapshot && npm run verify:cache && npm run verify:templates && npm run verify:materialize && npm run verify:cleanup && npm run verify:session-influence && npm run verify:request-preview && npm run verify:source-scan && npm run verify:registration-site && npm run verify:source-site && npm run verify:insights && npm run verify:imports && npm run verify:theme && npm run verify:chunks && npm run verify:bundle && npm run verify:icon && npm run verify:surface-skills && npm run verify:surface-commands && npm run verify:surface-network && npm run verify:views && npm run verify:destructuring && npm run verify:structure"
   },
   "license": "MIT",
   "publishConfig": {
