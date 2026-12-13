@@ -1,6 +1,6 @@
 {
   "name": "@cheemsup/dsh-plugin-console",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "插件运行控制台：观测当前 profile 的插件组合、会话来源、工具归属与首请求，并支持会话级提示词/工具定制",
   "type": "module",
   "main": "lib/index.js",
@@ -65,7 +65,9 @@
     "lib/client.relation-graph.js",
     "lib/client.disable-preview.js",
     "lib/client.disable-capabilities.js",
+    "lib/client.ai-edit.js",
     "lib/client.ai-finding.js",
+    "lib/client.ai-launch.js",
     "lib/client.ai-note.js",
     "lib/client.insight-page.js",
     "lib/client.surface-network-direct.js",

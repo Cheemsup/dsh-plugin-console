@@ -33,6 +33,8 @@ Suggestions, questions, and criticism are welcome.
   inheritance, and cleanup.
 - **AI analysis** — select the content to analyse, start a conversation and let the AI help
   interpret it, then persist the result as notes / annotations mounted on the matching entry.
+  Before starting you can annotate each selected entry and choose the default first message or
+  write one yourself. A mounted conclusion can then be corrected by hand with "Rewrite analysis".
 
 ## Install
 
@@ -102,7 +104,7 @@ trace where each capability comes from.*
 - **Prompt customization** — The baseline is the context preview; templates, revisions, and session bindings live in this plugin's storage area, and applying registers the customization rules into the target agent scope. Customization changes model context only, not actual permissions (except for disabled tools). Edits to an existing template save themselves once typing stops; a new template still requires an explicit Save the first time.
 - **Plugin disable preview** — Derived from the Loader tree, inject declarations, and patch layers: child rows cascade and dependency chains iterate to a fixed point; the capability side reads runtime catalogs and registries separately, with source scanning only filling in names and ownership; direct call sites are static evidence.
 - **Capability surface** — Tools and context injections read the snapshot and source scanning; runtime entries the scan cannot attribute form their own "unowned" section, and source entries the runtime registry lacks form "not registered at runtime" (tool descriptions and parameter schemas, injection text and registration sites are statically extracted and may be incomplete). Skills / commands / network are fetched from the host on demand (skills via `ctx.skills`; commands from a live session first, with a read-only preset-scope fallback for cold sessions; network from provider / MCP / route registrations and source call sites).
-- **AI analysis** — Conclusions are written back by a model in a separate analysis session after reading package source; they are **inference**. High- or medium-confidence endpoints may replace the row's main text, a low-confidence one only has "possibly" appended, and the original static value always stays in the tooltip.
+- **AI analysis** — Conclusions are written back by a model in a separate analysis session after reading package source; they are **inference**. High- or medium-confidence endpoints may replace the row's main text, a low-confidence one only has "possibly" appended, and the original static value always stays in the tooltip. Per-entry annotations written before starting go into that session's task instructions (not into the chat's first message), so the model answers what you asked first; the first message is either the default sentence or one you write. "Rewrite analysis" on the conclusion banner edits the text by hand (summary / points / caveats / full content, plus the request fields for network entries): the current value becomes what you wrote, the original conclusion stays as an older version, and the author label switches from "AI inference" to "hand-edited" — confidence, evidence and run ownership are kept.
 
 ## Known limits
 
